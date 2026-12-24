@@ -5,8 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import com.alexgabor.design.navigation.RisoNavigation
 import com.alexgabor.design.navigation.rememberDeepLinkedBackStack
+import com.alexgabor.lib.appstateurl.AppUrl
+import com.alexgabor.lib.launch.LaunchParameters
 import com.oanatopan.artproject.sumar.audio.AudioPlayerFactory
 import com.oanatopan.artproject.sumar.feature.announcements.AnnouncementsScreen
 import com.oanatopan.artproject.sumar.feature.credits.CreditsScreen
@@ -15,6 +16,7 @@ import com.oanatopan.artproject.sumar.feature.journey.JourneyScreen
 import com.oanatopan.artproject.sumar.feature.journey.stationName
 import com.oanatopan.artproject.sumar.feature.text.IntroScreen
 import com.oanatopan.artproject.sumar.feature.title.TitleScreen
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.stringResource
 
@@ -23,8 +25,7 @@ import org.jetbrains.compose.resources.stringResource
  * end of the journey, once the last station's story has ended, the app goes to Anunțuri by itself.
  * Title → Announcements, Title → Credits and Announcements → Credits are side trips that back
  * returns from. Back from Anunțuri always goes to Title (2026-12-19).
- * `RisoNavigation` is `design:navigation`'s generic NavDisplay wrapper (not tied to the Riso theme
- * despite the name). No SUMAR deep links yet.
+ * [SumarNavigation] shows the screens, sliding between them. No SUMAR deep links yet.
  */
 @Serializable
 internal sealed interface RootDestination : NavKey {
@@ -42,7 +43,15 @@ internal sealed interface RootDestination : NavKey {
  */
 @Composable
 fun RootNavigation(progressStore: ProgressStore, audioPlayers: AudioPlayerFactory) {
-    val nav = rememberDeepLinkedBackStack(RootDestination.serializer()) { listOf(RootDestination.Title) }
+    val nav = rememberDeepLinkedBackStack(
+        serializer = RootDestination.serializer(),
+        appUrl = NoAppUrl,
+        // The screens have no address, so their names are never shown and none is ever looked up.
+        screenName = { it.toString() },
+        keyForScreen = { null },
+    ) {
+        listOf(RootDestination.Title)
+    }
     val backStack = nav.backStack
 
     // The saved journey as state, so the title screen always shows what is saved right now,
@@ -74,8 +83,8 @@ fun RootNavigation(progressStore: ProgressStore, audioPlayers: AudioPlayerFactor
         if (backStack.last() != RootDestination.Title) replaceTop(RootDestination.Title)
     }
 
-    RisoNavigation(
-        nav = nav,
+    SumarNavigation(
+        backStack = backStack,
         entryProvider = entryProvider {
             entry<RootDestination.Title> {
                 TitleScreen(
@@ -128,4 +137,12 @@ fun RootNavigation(progressStore: ProgressStore, audioPlayers: AudioPlayerFactor
             }
         },
     )
+}
+
+/** SUMAR has no address to keep in step with its screens: it only runs as a phone app. */
+private object NoAppUrl : AppUrl {
+    override val parameters = MutableStateFlow(LaunchParameters.Empty)
+    override fun replace(parameters: LaunchParameters) = Unit
+    override fun push(parameters: LaunchParameters) = Unit
+    override fun back(): Boolean = false
 }
